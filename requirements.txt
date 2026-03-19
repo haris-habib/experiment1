@@ -1,0 +1,13 @@
+# Core Framework
+langchain>=0.3.0
+langchain-core>=0.3.0
+
+# Google Gemini Integration
+langchain-google-genai>=2.0.0
+google-generativeai>=0.8.0
+
+# Mathematical and Utility Libraries
+numpy>=1.24.0
+
+# Environment Management
+python-dotenv>=1.0.0
