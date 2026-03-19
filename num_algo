@@ -1,0 +1,83 @@
+import pandas as pd
+import numpy as np
+import random
+
+# --- Load Reward Data ---
+# Assuming your CSV has columns 'Sector' and 'Reward'
+rewards_df = pd.read_csv('sector_rewards.csv')
+SECTOR_REWARDS = dict(zip(rewards_df['Sector'], rewards_df['Reward']))
+SECTOR_NAMES = list(SECTOR_REWARDS.keys())
+
+# --- Constants from the Paper (Section 7.5) ---
+NUM_SENSORS = 100
+NUM_SECTORS = len(SECTOR_NAMES)
+DETECTION_PROB = 0.25  # p
+LAMBDA = 0.5           # Discount factor 
+EPSILON = 0.02         # Inertia 
+STEPS = 400            # Total timesteps in paper simulation [cite: 693]
+
+# --- Initialization (Section 7.5, Step 1) ---
+# beliefs[i][r] stores the perceived utility Vi for sensor i at sector r [cite: 660]
+beliefs = np.zeros((NUM_SENSORS, NUM_SECTORS))
+# Initial random actions (indices)
+actions = [random.randint(0, NUM_SECTORS - 1) for _ in range(NUM_SENSORS)]
+
+history_log = []
+
+print(f"Running Numerical Algorithm for {STEPS} steps...")
+
+for t in range(STEPS):
+    # 1. Action Selection with Inertia (Section 7.5, Step 2)
+    new_actions = []
+    for i in range(NUM_SENSORS):
+        if random.random() < EPSILON:
+            # Reluctance to change: stay with previous action [cite: 665, 697]
+            new_actions.append(actions[i])
+        else:
+            # Best response: pick action with highest perceived utility [cite: 663]
+            best_sector_idx = np.argmax(beliefs[i])
+            new_actions.append(best_sector_idx)
+    
+    actions = new_actions
+    
+    # 2. Count sensors in each sector (sigma^r) [cite: 198]
+    counts = np.zeros(NUM_SECTORS)
+    for a in actions:
+        counts[a] += 1
+    
+    # 3. Calculate Global Welfare (Equation 22) [cite: 550]
+    total_welfare = 0
+    for r_idx, name in enumerate(SECTOR_NAMES):
+        k = counts[r_idx]
+        if k > 0:
+            # W^r = V(r) * (1 - (1-p)^k)
+            total_welfare += SECTOR_REWARDS[name] * (1 - (1 - DETECTION_PROB)**k)
+    
+    # 4. Belief Propagation/Update (Section 7.5, Step 3)
+    # Each sensor updates beliefs for ALL actions based on current others 
+    for i in range(NUM_SENSORS):
+        current_sector_i = actions[i]
+        for r_idx, name in enumerate(SECTOR_NAMES):
+            # Count of 'others' at sector r
+            k_others = counts[r_idx]
+            if r_idx == current_sector_i:
+                k_others -= 1
+            
+            # Utility if sensor i were at sector r [cite: 617]
+            k_total = k_others + 1
+            u_hypothetical = (SECTOR_REWARDS[name] * (1 - (1 - DETECTION_PROB)**k_total)) / k_total
+            
+            # Update formula: Vi(t+1) = (1-lambda)Vi(t) + lambda * Ui [cite: 699]
+            beliefs[i][r_idx] = (1 - LAMBDA) * beliefs[i][r_idx] + LAMBDA * u_hypothetical
+
+    history_log.append({
+        'timestep': t + 1,
+        'global_welfare': total_welfare
+    })
+
+# --- Save Results for Comparison ---
+comparison_df = pd.DataFrame(history_log)
+comparison_df.to_csv('numerical_algorithm_performance.csv', index=False)
+
+print("Simulation complete. Results saved to 'numerical_algorithm_performance.csv'.")
+print(f"Final Step Global Welfare: {total_welfare:.4f}")
